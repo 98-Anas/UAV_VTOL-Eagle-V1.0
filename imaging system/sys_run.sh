@@ -15,4 +15,7 @@ sleep 2
 echo "system initialization..."
 sleep 2
 
-python vid_gps.py/main.py
+# Use the uv environment from "uv sync" when it exists
+PYTHON=python3
+[ -x .venv/bin/python ] && PYTHON=.venv/bin/python
+"$PYTHON" vid_gps.py/main.py

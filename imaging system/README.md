@@ -15,7 +15,7 @@ This repository contains the code and scripts used for a VTOL (Vertical Take-Off
 The Raspberry Pi 5 is overclocked from 2.4GHz to 2.7GHz to enhance performance. This allows the camera to reach 30 FPS by utilizing all four cores of the CPU. Additionally, the system uses a swap file on the booting disk to create virtual RAM, extending the RAM from 8GB to 16GB. This configuration supports real-time imaging and extensive data processing during runtime.
 
 ## Environment Setup
-The environment is prepared using Miniforge to create a virtual environment and install the necessary libraries for OpenCV (computer vision library), TensorFlow, and Pynmea (GPS hardware library).
+The environment is prepared with uv, which creates a virtual environment and installs OpenCV (computer vision library), NumPy and Pynmea (GPS hardware library).
 
 ## System Workflow Explanation
 The system involves initializing the GPS module, reading GPS data, and recording video with embedded GPS information. The main script (`sys_run.sh`) coordinates these tasks, ensuring that the processes run concurrently.
@@ -87,23 +87,14 @@ You can find the initial steps (1, 2, 3, 4) in my [tutorial here](https://www.yo
 3. Set the GPU memory to 128.
 4. Create an 8GB swap file (8 x 1024 = 8192) for virtual RAM. Follow only the swap file steps from this [link](https://qengineering.eu/install%20opencv%20on%20raspberry%20pi%205.html).
 
-### To Create a Python Virtual Environment Using Miniconda ([Download Miniconda](https://github.com/conda-forge/miniforge))
+### Install the Python Libraries with uv
+The libraries are listed in `pyproject.toml` (in this folder) and pinned in `uv.lock`. Python 3.9 is end-of-life, and Raspberry Pi OS Bookworm blocks system-wide `pip install`, so [uv](https://docs.astral.sh/uv/) installs them into `.venv` here:
 ```bash
-wget https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-aarch64.sh
-sudo chmod +x Miniforge3-Linux-aarch64.sh
-./Miniforge3-Linux-aarch64.sh
+curl -LsSf https://astral.sh/uv/install.sh | sh
+cd "imaging system"
+uv sync --frozen
 ```
-- Close and reopen the terminal, ensuring it is on the `base` environment.
-- Create and activate the `vtol` environment:
-   ```bash
-   conda create -n vtol python=3.9.2
-   conda activate vtol
-   ```
-
-### Install Required Libraries in the `vtol` Environment:
-```bash
-pip install opencv-python-headless numpy pynmea2 pyserial
-```
+`sys_run.sh` uses that environment automatically.
 
 ## Steps for GPS Configuration ([Instructables Guide](https://www.instructables.com/Interfacing-GPS-Module-With-Raspberry-Pi/))
 1. **Disable Serial Console:**
