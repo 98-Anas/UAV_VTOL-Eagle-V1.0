@@ -39,7 +39,7 @@ This script records video from the webcam and overlays GPS information on the vi
 1. The `read_gps` function continuously reads GPS data from the temporary file and sends the parsed coordinates through a pipe to the `record_video` function.
 2. The `record_video` function captures video from the webcam, overlays the FPS and GPS coordinates on the video frames, and saves the video to a temporary file.
 3. After recording, the video is transferred to a USB storage device if it is mounted.
-   - The script ensures all processes are terminated properly by checking for running processes related to the system script and terminating them. (This feature has a bug that needs to be fixed.)
+   - When `sys_run.sh` exits it stops the GPS logger it started, so no `cat` process is left reading the serial port.
 
 ## Addressing SSH Connection Loss
 If the SSH connection is lost, the bash script will terminate. To solve this, you can run the script in the background using `nohup` or `tmux`.

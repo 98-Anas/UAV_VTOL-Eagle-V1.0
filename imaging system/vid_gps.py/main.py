@@ -1,4 +1,5 @@
 import multiprocessing
+import queue
 import time
 import signal
 import sys
@@ -11,8 +12,8 @@ class MainController:
         self.video_process = None
         self.stop_event = multiprocessing.Event()
         self.usb_path_queue = multiprocessing.Queue()
-        self.gps_data_queue = multiprocessing.Queue()
-        self.command_queue = multiprocessing.Queue()
+        self.command_queue = multiprocessing.Queue()  # main -> recorder
+        self.done_queue = multiprocessing.Queue()     # recorder -> main
 
     def handle_shutdown(self, signum, frame):
         print("\nShutting down processes...")
@@ -54,7 +55,7 @@ class MainController:
         # Start video recorder process
         self.video_process = multiprocessing.Process(
             target=VideoRecorder.record_video,
-            args=(self.stop_event, self.gps_data_queue, self.command_queue)
+            args=(self.stop_event, self.command_queue, self.done_queue)
         )
         self.video_process.start()
 
@@ -68,16 +69,23 @@ class MainController:
 
     def user_interface(self, usb_path):
         try:
-            video_time = float(input("Enter recording time in minutes (or 'q' to quit): "))
+            answer = input("Enter recording time in minutes (or 'q' to quit): ").strip().lower()
+            if answer == 'q':
+                self.stop_event.set()
+                return
+            video_time = float(answer)
+            if video_time <= 0:
+                print("Please enter a time greater than zero.")
+                return
             self.command_queue.put(("RECORD", video_time, usb_path))
-            
-            # Wait for recording to complete
+
+            # Wait for the recorder to report that it finished
             while not self.stop_event.is_set():
-                if not self.command_queue.empty():
-                    cmd = self.command_queue.get()
-                    if cmd == "DONE":
+                try:
+                    if self.done_queue.get(timeout=0.5) == "DONE":
                         break
-                time.sleep(0.1)
+                except queue.Empty:
+                    continue
 
             choice = input("Record again? (y/n): ").lower()
             if choice != 'y':

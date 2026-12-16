@@ -1,21 +1,18 @@
 #!/bin/bash
+# Starts GPS logging and the video recorder. Stops the GPS logger on exit.
+cd "$(dirname "$0")" || exit 1
 
 clear
-
 echo "Running vtol mission 2 system"
-
 sleep 2
 
 echo "Starting GPS..."
-
 ./start_gps.sh &
+GPS_PID=$!
+trap 'kill "$GPS_PID" 2>/dev/null; pkill -P "$GPS_PID" 2>/dev/null' EXIT
 
 sleep 2
-
 echo "system initialization..."
-
 sleep 2
 
-python vid_gps/main.py 
-
-
+python vid_gps.py/main.py

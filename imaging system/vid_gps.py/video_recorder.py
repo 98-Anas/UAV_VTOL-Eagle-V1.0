@@ -4,6 +4,9 @@ import os
 import shutil
 import multiprocessing
 from dataclasses import dataclass
+from datetime import datetime
+from typing import Tuple
+
 import pynmea2
 
 @dataclass
@@ -17,6 +20,7 @@ class Config:
     FONT_SCALE: float = 0.5
     FONT_COLOR: Tuple[int, int, int] = (0, 255, 0)
     FONT_THICKNESS: int = 1
+    GPS_TAIL_BYTES: int = 4096  # only the end of the GPS log holds the newest fix
 
 class VideoRecorder:
     @staticmethod
@@ -37,28 +41,38 @@ class VideoRecorder:
 
     @staticmethod
     def get_gps_data() -> Tuple[float, float]:
+        """Return the newest valid (lat, lng) fix from the GPS log, or (0.0, 0.0).
+
+        start_gps.sh appends NMEA lines to the log for the whole flight, so read
+        only its tail and keep the last valid $GNRMC sentence.
+        """
         try:
-            with open(Config.GPS_DATA_PATH, 'r') as file:
-                for line in file:
-                    if line.startswith('$GNRMC'):
-                        try:
-                            msg = pynmea2.parse(line)
-                            if msg.is_valid:
-                                lat = float(msg.lat[:2]) + float(msg.lat[2:])/60
-                                lng = float(msg.lon[:3]) + float(msg.lon[3:])/60
-                                if msg.lat_dir == 'S':
-                                    lat *= -1
-                                if msg.lon_dir == 'W':
-                                    lng *= -1
-                                return (lat, lng)
-                        except:
-                            pass
-        except:
-            pass
+            with open(Config.GPS_DATA_PATH, 'rb') as file:
+                file.seek(0, os.SEEK_END)
+                file.seek(max(0, file.tell() - Config.GPS_TAIL_BYTES))
+                lines = file.read().decode('ascii', errors='ignore').splitlines()
+        except OSError:
+            return (0.0, 0.0)
+
+        for line in reversed(lines):
+            if not line.startswith('$GNRMC'):
+                continue
+            try:
+                msg = pynmea2.parse(line)
+            except pynmea2.ParseError:
+                continue
+            if msg.is_valid and msg.lat and msg.lon:
+                lat = float(msg.lat[:2]) + float(msg.lat[2:]) / 60
+                lng = float(msg.lon[:3]) + float(msg.lon[3:]) / 60
+                if msg.lat_dir == 'S':
+                    lat *= -1
+                if msg.lon_dir == 'W':
+                    lng *= -1
+                return (lat, lng)
         return (0.0, 0.0)
 
     @staticmethod
-    def record_video(stop_event, gps_data_queue, command_queue):
+    def record_video(stop_event, command_queue, done_queue):
         print("Video recorder started...")
         
         while not stop_event.is_set():
@@ -75,6 +89,7 @@ class VideoRecorder:
             cap = cv2.VideoCapture(0)
             if not cap.isOpened():
                 print("Error: Could not open video device")
+                done_queue.put("DONE")
                 continue
 
             out = cv2.VideoWriter(Config.TEMP_VIDEO_PATH, 
@@ -93,7 +108,6 @@ class VideoRecorder:
 
                 frame_count += 1
                 gps_data = VideoRecorder.get_gps_data()
-                gps_data_queue.put(gps_data)
 
                 fps, frame_count, prev_time = VideoRecorder.calculate_fps(
                     frame_count, prev_time) if (time.time() - prev_time) > 1.0 else (fps, frame_count, prev_time)
@@ -112,19 +126,21 @@ class VideoRecorder:
 
             # Transfer video
             try:
-                usb_video_path = os.path.join(usb_path, 'output.mp4')
+                # One file per recording so a second run never overwrites the first
+                stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+                usb_video_path = os.path.join(usb_path, f'output_{stamp}.mp4')
                 shutil.move(Config.TEMP_VIDEO_PATH, usb_video_path)
                 print(f"Video transferred to USB at {usb_video_path}")
-            except Exception as e:
+            except OSError as e:
                 print(f"Error transferring video: {e}")
 
-            command_queue.put("DONE")
+            done_queue.put("DONE")
 
         print("Video recorder stopped.")
 
 if __name__ == "__main__":
     # For testing
     e = multiprocessing.Event()
-    gq = multiprocessing.Queue()
     cq = multiprocessing.Queue()
-    VideoRecorder.record_video(e, gq, cq)
+    dq = multiprocessing.Queue()
+    VideoRecorder.record_video(e, cq, dq)
